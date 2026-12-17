@@ -63,6 +63,15 @@ like-for-like. They differ only by `INSTANCE_NAME`.
 on this host. Caddy binds 80 and 443, so this stack and `waf-firing-range`
 cannot run simultaneously.
 
+**8081 is contested, though.** That same `waf-training-wordpress` compose file
+defines a `phpmyadmin` service on `8081:80`, unguarded by a profile. The
+container is usually absent, but a plain `docker compose up -d` in that repo
+creates it and whichever stack starts second fails to bind — which presents as
+the secure half of the demo being down, discovered live. Before a demo on a
+shared host, check `docker ps` for `techgear_phpmyadmin` as well as for free
+ports. Moving off 8081 is not the fix: 8080 and 8443 are already taken, and the
+port is baked into the WaaS origin server config and the NSG rule.
+
 ## State
 
 Everything is in-memory, per container. No database, no volumes, no seed
@@ -102,6 +111,11 @@ exploits, and the developer-fix point the demo closes on.
   calls it first. A new tier must call it too.
 - `LAB_SECRET` is env-sourced and never committed, so the live-card oracle is
   not baked into the repo.
+- `:8081` is restricted to WaaS source ranges by a cloud firewall, never by
+  `ufw`. Docker's published ports are forwarded, not delivered locally, so they
+  bypass ufw's `INPUT` rules entirely — `ufw deny 8081` succeeds and the origin
+  stays open. Do not recommend ufw here; see `docs/deployment.md` for the
+  `DOCKER-USER` rules that do work.
 
 ## Licence and disclaimers
 

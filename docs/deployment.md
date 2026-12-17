@@ -3,6 +3,30 @@
 This lab was built against Route53, but nothing about it requires AWS. This
 guide covers standing it up with whatever DNS you already have.
 
+## Prerequisites
+
+This guide assumes the host is already built and the stack already starts. If
+you are beginning from a bare VM, work through **Standing it up from scratch**
+in the [README](../README.md#standing-it-up-from-scratch) first — it has the
+Docker install, the firewall rules and the `.env` walkthrough, and does not
+repeat them here.
+
+In short, you need:
+
+- A host with Docker Engine 20.10+ and the Compose plugin, plus `git`, `make`
+  and `curl`. 2 vCPU and 4 GB RAM, the latter because `make build` compiles
+  Caddy from source.
+- A **static** public IP, reachable from the internet on 80, 443 and 8081.
+- A DNS zone you can create an A record and a CNAME in.
+- A Barracuda WaaS tenant. Advanced Bot Protection entitlement only if you
+  intend to demonstrate tier 4.
+- DNS provider API credentials **only** if you cannot open port 80 — see "Pick
+  a TLS mode" below. The default `http01` needs none.
+
+The host needs no Python, Go or Node toolchain: the app and Caddy both build
+inside containers. Python on the host is needed only to run the attack scripts
+there, which is not the recommended place to run them.
+
 ## The only hard requirement
 
 **WaaS must be able to reach your origin over the public internet.** Everything
@@ -176,13 +200,49 @@ docker run --rm waf-demo-credit-cards_caddy:latest caddy list-modules | grep dns
 Nothing is Azure-specific; the stack is Docker Compose and needs a public IP
 with ports 80, 443 and 8081 reachable. The only platform-specific step is the
 firewall rule restricting `:8081` to Barracuda WaaS source ranges — an NSG on
-Azure, a security group on AWS, `ufw` on a bare VM. Do not skip it: if a
-prospect can reach the origin directly, the "protected" side of the demo is
-arguable.
+Azure, a security group on AWS. Do not skip it: if a prospect can reach the
+origin directly, the "protected" side of the demo is arguable.
+
+Prefer a cloud firewall that sits in front of the VM. A host firewall is the
+awkward case, because **`ufw` does not filter Docker-published ports**. Compose
+publishing `8081:8081` makes Docker write its own DNAT and forwarding rules, and
+that traffic is forwarded rather than delivered locally, so it never traverses
+the `INPUT` chain where ufw's rules live. `ufw deny 8081` therefore reports
+success while the origin stays reachable from the internet — the worst possible
+failure mode for this particular port, since nothing looks wrong until a
+prospect browses straight past the WAF.
+
+On a bare VM, filter in the `DOCKER-USER` chain, which Docker consults before
+its own forwarding rules. Insert the deny first; `-I` prepends, so the allow
+ends up above it:
+
+```bash
+iptables -I DOCKER-USER -p tcp --dport 8081 -m conntrack --ctstate NEW -j DROP
+iptables -I DOCKER-USER -s <waas-source-range> -p tcp --dport 8081 \
+         -m conntrack --ctstate NEW -j ACCEPT    # repeat per range
+```
+
+These do not survive a reboot on their own — persist them with
+`iptables-persistent` or a systemd unit, or the origin quietly reopens the next
+time the host restarts. Verify from somewhere outside the allowed ranges, not
+from the host:
+
+```bash
+curl -sS --max-time 5 -H "Host: $SECURE_HOST" http://<host-ip>:8081/healthz
+```
+
+A timeout is the correct result. A reply means the restriction is not in place,
+whatever the firewall tool reports.
 
 Port 8081 rather than 8080 is a local accident of the original host, where
 another stack held 8080. If 8080 is free for you, change it in
 `docker-compose.yml` and `caddy/origin.caddyfile` together.
+
+On that original host 8081 is not uncontested either: `waf-training-wordpress`
+defines a `phpmyadmin` service on `8081:80` with no profile guarding it, so
+bringing that stack fully up claims the port. The container is usually absent,
+which is why this surfaces as a demo-day failure rather than a build error.
+Check the port is free before `make up`, not after.
 
 ## Checking it worked
 

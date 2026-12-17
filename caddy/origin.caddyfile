@@ -5,7 +5,9 @@
 # hostname. Azure NSG restricts :8081 to Barracuda WaaS source IP ranges.
 #
 # Port 8080 is avoided because the waf-training-wordpress stack holds it on the
-# original demo host.
+# original demo host. That stack also defines a phpmyadmin service on 8081,
+# normally not running -- bringing its full stack up on the same host will take
+# this port out from under the secure instance.
 
 :8081 {
 	@checkout host {$SECURE_HOST}

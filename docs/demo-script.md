@@ -8,10 +8,18 @@ Do not open with "here is our WAF, watch it block things." Open with the loss.
 
 ## Before the room
 
+- [ ] On a shared host, `docker ps` for anything already on 80, 443 or 8081 —
+      `techgear_phpmyadmin` from `waf-training-wordpress` claims 8081 and would
+      take the secure instance offline
 - [ ] `make up` and confirm both instances answer `/healthz`
 - [ ] `make reset` to zero both dashboards
 - [ ] WaaS rungs 1–4 configured but **disabled** (see `../configs/waf/README.md`)
-- [ ] `export LAB_SECRET=<value from .env>` in the attack shell
+- [ ] Activate the attack virtualenv and `export LAB_SECRET=<value from .env>`
+      in the attack shell — a mismatched secret makes every card decline 05 and
+      looks like a broken demo
+- [ ] If showing tier 4, confirm `playwright install chromium` has already run
+      in that virtualenv — the browser download is not something to discover
+      live
 - [ ] Pre-run `t1_blast.py` once against the insecure host and keep a live PAN
       for the tier 5 segment — cracking a card you already know is live avoids
       dead air
