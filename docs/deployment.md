@@ -65,6 +65,17 @@ Is port 80 reachable from the internet on your host?
                              "Other DNS providers" below
 ```
 
+A `dns01-*` mode must name the provider that actually hosts the zone, which is
+not always the cloud the host runs in. Check before choosing:
+
+```bash
+dig +short NS yourdomain.com
+```
+
+Copying a `.env` from another lab is the usual way this goes wrong: the
+hostnames get updated and `TLS_MODE` does not, leaving `dns01-route53` pointed
+at a zone served by Azure DNS. No set of credentials fixes that.
+
 ### `http01` (default)
 
 Caddy answers the ACME challenge over port 80. **No DNS API credentials at
@@ -254,6 +265,43 @@ curl -s -H "Host: $SECURE_HOST" localhost:8081/healthz        # WaaS origin
 curl -s localhost:8081/                                       # expect: Not found
 ```
 
-If issuance fails, the log line names the reason. The usual causes are the A
-record not resolving yet, port 80 blocked while using `http01`, or DNS API
-credentials lacking write access to the zone.
+## When the certificate never issues
+
+The symptom is not an error page. Caddy aborts the handshake for a hostname it
+holds no certificate for, so the failure looks like a broken TLS stack:
+
+```
+curl: (35) TLS connect error: ... tlsv1 alert internal error
+```
+
+with `ERR_SSL_PROTOCOL_ERROR` in a browser, while plain HTTP still answers a
+308 redirect. That combination always means issuance failed. It is never a
+cipher or protocol mismatch, and the app containers are not involved. The
+reason is in the log:
+
+```bash
+docker compose logs caddy | grep -iE "obtain|challenge|error"
+```
+
+| Log signature | Cause |
+|---|---|
+| `InvalidClientTokenId` or `403` from a DNS API | credentials are wrong, or `TLS_MODE` names a provider that does not host the zone |
+| `AccessDenied` from a DNS API | credentials are valid but cannot write TXT records in the zone |
+| `Timeout during connect (likely firewall problem)` | using `http01` and Let's Encrypt cannot reach port 80 |
+| `no such host` / NXDOMAIN | the A record does not resolve yet |
+
+Two behaviours make this harder to read than it should be. Caddy falls back to
+the Let's Encrypt **staging** CA after repeated failures to protect your
+production rate limit, so a late success can yield a certificate browsers still
+reject. And the retry backoff grows into hours — `retrying_in: 21600` is normal
+after a day of failures. Restart Caddy once the cause is fixed rather than
+waiting for the next attempt, which also returns it to the production CA:
+
+```bash
+docker compose up -d caddy
+```
+
+Test from outside every allowlist you maintain. If the host you curl from sits
+in the security group and Let's Encrypt does not, your own probe succeeds while
+validation times out, and the deployment looks healthy right up to the
+handshake.
