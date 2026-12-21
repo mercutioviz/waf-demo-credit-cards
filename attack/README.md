@@ -117,6 +117,13 @@ python3 t5_crack.py --target https://insecure.pay.democuda.org --pan 41111170669
 Feed it a PAN that `t1_blast.py` already confirmed is live — a dead card returns
 code 05 to everything and the script will say so and stop.
 
+Unlike the other tiers, this one is a sequential search that reads meaning into
+every answer, so it does not simply count a failure and carry on. A probe that
+comes back as a reset, a timeout or a 5xx is retried up to three times; three in
+a row means the endpoint has stopped answering, and the run halts, prints why,
+and reports the tally it has. Anything found in phase 1 is still printed, so a
+run cut off during the CVV search shows the recovered expiry.
+
 ## Reading the output
 
 Every tier prints the same scoreboard. The outcome vocabulary is what matters
