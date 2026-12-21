@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Tek Gear">
+  <!-- Mountain icon on a navy tile. The logo's front peak is navy on white;
+       inverted to white here so it still reads against the tile at 16px. -->
+  <rect width="64" height="64" rx="12" fill="#1B2A4A"/>
+  <polygon points="20,50 38,14 56,50" fill="#E8660A"/>
+  <polygon points="8,50 24,20 40,50" fill="#FFFFFF"/>
+</svg>
