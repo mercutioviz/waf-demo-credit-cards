@@ -76,10 +76,10 @@ def main():
             try:
                 outcome = fill_and_submit(page, checkout_url, record, timeout_ms)
             except PlaywrightTimeout:
-                outcome = "error"
+                outcome = labcards.ERROR_TIMEOUT
             except Exception as exc:
-                outcome = "error"
-                print(f"  {record['pan']}  error: {type(exc).__name__}")
+                outcome = labcards.ERROR_OTHER
+                print(f"  {record['pan']}  {outcome}: {type(exc).__name__}")
 
             tally.add(outcome, record)
             if outcome == "approved":

@@ -128,4 +128,33 @@ once a WAF is in the path:
 - `challenge` — neither marker was present, usually a JS challenge or an
   interstitial. Also a win for the defence against a non-browser client.
 
+Each entry is `outcome=count`, so `declined:05=17` is seventeen attempts that
+came back with decline code 05.
+
+`NN` is the issuer's response code, and which one it is decides how much the
+attacker learns:
+
+| Code | Meaning | What it tells the attacker |
+|---|---|---|
+| `14` | Invalid card number | The PAN fails Luhn. Nothing. |
+| `05` | Do not honour | The card is dead. The ordinary answer for most of a dump. |
+| `54` | Expired card | The card is live, the expiry is wrong. |
+| `82` | Invalid security code | The card is live, the expiry is right, the CVV is wrong. |
+
+The gap between 54 and 82 is the oracle `t5_crack.py` exploits — see
+`app/README.md`.
+
+A failure with no usable response gets its own bucket, because "the edge dropped
+the bot" and "the origin fell over" mean opposite things on a demo screen:
+
+- `error:5xx` — the server answered, with a 500-class status. Suspect the app.
+- `error:timeout` — no answer inside `--timeout`. Usually rate limiting or a
+  tarpit at the edge.
+- `error:conn` — the connection was refused, reset or failed TLS. Usually the
+  WAF closing on the client, or the origin being unreachable.
+- `error:other` — anything else the transport raised.
+
+On the secure host, `error:timeout` and `error:conn` count as mitigation; on the
+insecure host they usually mean the lab itself is unhealthy.
+
 A run that ends `blocked=500 approved=0` is the slide you want.

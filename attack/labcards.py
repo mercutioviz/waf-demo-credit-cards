@@ -46,6 +46,15 @@ APPROVED_MARKER = "Payment approved"
 DECLINE_PATTERN = re.compile(r"code (\d{2})")
 BLOCK_MARKERS = ("barracuda", "access denied", "request blocked", "blocked by")
 
+# A request that never got an answer and one that got a 500 look identical in a
+# tally that calls both "error", and they mean opposite things on a demo screen:
+# the first is usually the edge dropping the bot, the second is the origin
+# falling over. Keep them apart.
+ERROR_5XX = "error:5xx"
+ERROR_TIMEOUT = "error:timeout"
+ERROR_CONN = "error:conn"
+ERROR_OTHER = "error:other"
+
 BANNER = r"""
 +--------------------------------------------------------------------------+
 |  CARDING SIMULATION -- AUTHORISED LABORATORY USE ONLY                    |
@@ -118,8 +127,20 @@ def classify(status, text):
     if match:
         return f"declined:{match.group(1)}"
     if status >= 500:
-        return "error"
+        return ERROR_5XX
     return "challenge"
+
+
+def classify_exception(exc):
+    """Bucket a failure that arrived with no HTTP response at all.
+
+    Timeout is listed first because requests' ConnectTimeout subclasses both.
+    """
+    if isinstance(exc, requests.Timeout):
+        return ERROR_TIMEOUT
+    if isinstance(exc, requests.ConnectionError):
+        return ERROR_CONN
+    return ERROR_OTHER
 
 
 class _FormFields(HTMLParser):

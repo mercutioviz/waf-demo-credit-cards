@@ -61,8 +61,8 @@ def main():
             try:
                 outcome = attempt(session, url, record, args.timeout)
             except requests.RequestException as exc:
-                outcome = "error"
-                print(f"  {record['pan']}  error: {type(exc).__name__}")
+                outcome = labcards.classify_exception(exc)
+                print(f"  {record['pan']}  {outcome}: {type(exc).__name__}")
         tally.add(outcome, record)
         if outcome == "approved":
             print(f"  {record['pan']}  exp {record['exp_month']}/{record['exp_year']}  "

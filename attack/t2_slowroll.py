@@ -90,8 +90,8 @@ def main():
                                     timeout=args.timeout, allow_redirects=False)
             outcome = labcards.classify(response.status_code, response.text)
         except requests.RequestException as exc:
-            outcome = "error"
-            print(f"  {record['pan']}  error: {type(exc).__name__}")
+            outcome = labcards.classify_exception(exc)
+            print(f"  {record['pan']}  {outcome}: {type(exc).__name__}")
 
         tally.add(outcome, record)
         if outcome == "approved":

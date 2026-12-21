@@ -166,6 +166,8 @@ Or the **Reset counters** button on either `/ops` page.
 | Everything returns code 05 | `--secret` does not match the target's `LAB_SECRET` |
 | Zero approvals in a 500-card run | `LIVE_RATE` is low; raise it in `.env` and recreate the containers |
 | `challenge` on every attempt | A JS challenge is active — expected at rung 3+ |
+| `error:timeout` or `error:conn` on the secure host | The edge is dropping the bot. Mitigation, not a fault |
+| `error:5xx` on either host | The app itself is failing. Check `make logs` before blaming the WAF |
 | Dashboard frozen | SSE dropped; reload. Counters are server-side and intact |
 | Tier 5 only ever returns 05 | The PAN is not live. Use one tier 1 confirmed |
 | Caddy has no certificate | AWS Route53 credentials missing or wrong in `.env` |
