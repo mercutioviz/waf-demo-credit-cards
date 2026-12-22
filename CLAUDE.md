@@ -160,8 +160,10 @@ waf-demo-credit-cards/
 │       └── static/             # app.css, ops.js, brand/ (copied at build)
 ├── attack/
 │   ├── labcards.py             # Luhn gen, dump builder, target guard, tally
+│   ├── egress.py               # --egress backends; cross-cuts every tier
 │   ├── t1_blast.py             # naive flood
 │   ├── t2_slowroll.py          # session-aware, rate-evading
+│   ├── t3_swarm.py             # distributed; deterministic shards, no C2
 │   ├── t4_browser.py           # Playwright headless
 │   └── t5_crack.py             # OAT-010 card cracking
 ├── configs/waf/                # WaaS policy notes, one section per rung

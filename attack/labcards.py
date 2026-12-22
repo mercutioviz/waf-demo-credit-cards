@@ -27,6 +27,8 @@ from urllib.parse import urlparse
 
 import requests
 
+import egress
+
 # Well-known test BIN prefixes. These are the ranges payment processors publish
 # for sandbox use; none of them route to a real issuer.
 TEST_BINS = ("411111", "424242", "511111", "555555", "601111")
@@ -54,6 +56,13 @@ ERROR_5XX = "error:5xx"
 ERROR_TIMEOUT = "error:timeout"
 ERROR_CONN = "error:conn"
 ERROR_OTHER = "error:other"
+
+# Its own bucket because an egress that failed is not a defence that worked. A
+# consumer-grade proxy drops connections on its own account all day, and those
+# failures arrive looking exactly like error:conn -- which this lab reads as the
+# WAF closing on the client. Without this split an SA stands in front of a
+# prospect crediting the WAF with blocks nothing ever made.
+ERROR_PROXY = "error:proxy"
 
 BANNER = r"""
 +--------------------------------------------------------------------------+
@@ -131,14 +140,64 @@ def classify(status, text):
     return "challenge"
 
 
+def _proxy_failure(exc):
+    """True when the egress itself broke, rather than anything at the target.
+
+    requests raises ProxyError for an HTTP proxy, but a SOCKS failure surfaces
+    as a plain ConnectionError wrapping a PySocks exception several links down
+    the chain, so the chain has to be walked.
+    """
+    if isinstance(exc, requests.exceptions.ProxyError):
+        return True
+
+    seen = exc
+    for _ in range(8):
+        if seen is None:
+            return False
+        if type(seen).__module__.partition(".")[0] == "socks":
+            return True
+        seen = seen.__cause__ or seen.__context__
+    return False
+
+
 def classify_exception(exc):
     """Bucket a failure that arrived with no HTTP response at all.
 
-    Timeout is listed first because requests' ConnectTimeout subclasses both.
+    Proxy failures go first: ProxyError subclasses ConnectionError, and a
+    broken egress must never be counted as the WAF blocking the run.
+
+    Timeout is next because requests' ConnectTimeout subclasses both it and
+    ConnectionError.
     """
+    if _proxy_failure(exc):
+        return ERROR_PROXY
     if isinstance(exc, requests.Timeout):
         return ERROR_TIMEOUT
     if isinstance(exc, requests.ConnectionError):
+        return ERROR_CONN
+    return ERROR_OTHER
+
+
+# Chromium reports transport problems as net::ERR_* names inside one generic
+# error type, so the name is the only thing there is to read.
+_BROWSER_PROXY_ERRORS = ("err_proxy", "err_tunnel_connection_failed",
+                         "err_no_supported_proxies")
+_BROWSER_CONN_ERRORS = ("err_connection_refused", "err_connection_reset",
+                        "err_connection_closed", "err_address_unreachable",
+                        "err_ssl", "err_cert")
+
+
+def classify_browser_exception(exc):
+    """The same buckets as classify_exception, for a Playwright failure.
+
+    Tier 4 has to reach the same vocabulary as every other tier, and for the
+    same reason: a broken egress is not a defence that worked, and it must not
+    arrive on the scoreboard looking like one.
+    """
+    text = str(exc).lower()
+    if any(marker in text for marker in _BROWSER_PROXY_ERRORS):
+        return ERROR_PROXY
+    if any(marker in text for marker in _BROWSER_CONN_ERRORS):
         return ERROR_CONN
     return ERROR_OTHER
 
@@ -213,13 +272,30 @@ def preflight(args):
         urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 
-def new_session(args, **headers):
-    """A requests Session carrying the run's TLS policy."""
+def new_session(args, egress=None, **headers):
+    """A requests Session carrying the run's TLS policy and egress."""
     session = requests.Session()
     session.verify = not getattr(args, "insecure", False)
     if headers:
         session.headers.update(headers)
+    if egress is not None:
+        egress.apply(session)
     return session
+
+
+EgressError = egress.EgressError
+
+
+def build_egress(args, rng=None):
+    """The egress named on the command line. See egress.py.
+
+    A misconfigured transport is an operator error, so it exits with the
+    explanation rather than a traceback.
+    """
+    try:
+        return egress.build(args, rng)
+    except EgressError as exc:
+        raise SystemExit(f"\n{exc}\n") from None
 
 
 def base_parser(description):
@@ -240,6 +316,7 @@ def base_parser(description):
     parser.add_argument("--authorization", default=None,
                         help="engagement, ticket or written-permission reference "
                              "covering a --force run against a non-lab host")
+    egress.add_arguments(parser)
     return parser
 
 

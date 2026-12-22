@@ -47,17 +47,21 @@ def main():
     args = parser.parse_args()
     labcards.preflight(args)
 
+    # Tier 1 never rotates anything, egress included: one identity, maximum
+    # noise. Rotating here would be a different tier, and that tier is t3.
+    egress = labcards.build_egress(args)
     dump = labcards.build_dump(args.count, args.secret, args.seed)
     url = args.target.rstrip("/") + "/checkout"
     tally = labcards.Tally()
     started = time.time()
 
-    print(f"tier 1: blasting {args.count} cards at {url} with {args.workers} workers\n")
+    print(f"tier 1: blasting {args.count} cards at {url} with {args.workers} workers")
+    print(f"egress: {egress.describe()}\n")
 
     def run(record):
         # A fresh session per card: no cookie is ever reused, which is precisely
         # the signal that makes this tier trivial to spot.
-        with labcards.new_session(args) as session:
+        with labcards.new_session(args, egress=egress) as session:
             try:
                 outcome = attempt(session, url, record, args.timeout)
             except requests.RequestException as exc:

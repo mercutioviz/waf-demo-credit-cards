@@ -53,24 +53,46 @@ def main():
     args = parser.parse_args()
     labcards.preflight(args)
 
+    egress = labcards.build_egress(args)
+    try:
+        # Fail before Chromium starts, not three contexts into a demo run.
+        egress.playwright_proxy()
+    except labcards.EgressError as exc:
+        raise SystemExit(f"\n{exc}\n") from None
+
     dump = labcards.build_dump(args.count, args.secret, args.seed)
     checkout_url = args.target.rstrip("/") + "/checkout"
     tally = labcards.Tally()
     timeout_ms = int(args.timeout * 1000)
     started = time.time()
 
-    print(f"tier 4: driving Chromium through {args.count} cards at {checkout_url}\n")
+    def new_context(browser):
+        """A context carrying the current egress identity.
+
+        Built per context rather than per browser so that rotating the
+        fingerprint and rotating the address happen together. A new device on
+        the same address, or the same device on a new address, are both
+        incoherent stories; device velocity is only truly defeated when the
+        pair moves at once.
+        """
+        return browser.new_context(ignore_https_errors=args.insecure,
+                                   proxy=egress.playwright_proxy(),
+                                   extra_http_headers=egress.extra_headers())
+
+    print(f"tier 4: driving Chromium through {args.count} cards at {checkout_url}")
+    print(f"egress: {egress.describe()}\n")
 
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(headless=not args.headed)
-        context = browser.new_context(ignore_https_errors=args.insecure)
+        context = new_context(browser)
         page = context.new_page()
 
         for index, record in enumerate(dump):
             if args.cards_per_context and index and index % args.cards_per_context == 0:
                 page.close()
                 context.close()
-                context = browser.new_context(ignore_https_errors=args.insecure)
+                egress.rotate()
+                context = new_context(browser)
                 page = context.new_page()
 
             try:
@@ -78,7 +100,7 @@ def main():
             except PlaywrightTimeout:
                 outcome = labcards.ERROR_TIMEOUT
             except Exception as exc:
-                outcome = labcards.ERROR_OTHER
+                outcome = labcards.classify_browser_exception(exc)
                 print(f"  {record['pan']}  {outcome}: {type(exc).__name__}")
 
             tally.add(outcome, record)

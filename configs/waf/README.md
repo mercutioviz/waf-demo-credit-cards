@@ -22,9 +22,18 @@ for your tenant's version.
 The Azure NSG must allow `:8081` **only** from Barracuda WaaS source ranges. If
 a prospect can reach the origin directly, the whole demo is arguable.
 
+**Confirm WaaS forwards the client address.** The secure instance runs with
+`CLIENT_IP_TRUSTED_HOPS=2` because WaaS appends the client it saw and Caddy then
+appends WaaS. If that forwarding is off, Caddy is the only hop that appends,
+the app finds fewer entries than it expects, and it falls back to the peer
+address — so every attempt on `/ops` shows the same WaaS edge IP and **distinct
+sources collapses to a handful**. It fails visibly rather than quietly, but it
+fails during the tier the whole point of which is that number. Check it when
+you build the application, not on the day.
+
 ## Rung 0 — baseline
 
-Everything off. Confirm all four attack tiers behave exactly as they do against
+Everything off. Confirm all five attack tiers behave exactly as they do against
 `insecure.pay.democuda.org`. This proves WaaS is in the path without yet doing
 anything, and it is worth showing: it makes the later rungs obviously causal.
 
@@ -36,11 +45,20 @@ minute per IP is realistic for a payment endpoint, where a genuine user submits
 once or twice.
 
 - **Stops:** `t1_blast.py`
-- **Does not stop:** `t2_slowroll.py --rate 0.5`
+- **Does not stop:** `t2_slowroll.py --rate 0.5`, `t3_swarm.py`
 
 Let the prospect watch tier 2 walk straight past it. The honest line is that
 rate limiting raises the attacker's cost and buys investigation time; it does
 not stop a patient bot.
+
+Then run tier 3 and make the harder point. Tier 2 pays for the bypass in time;
+tier 3 does not pay at all, because the threshold is per-IP and the attack is
+not. `/ops` carries the argument in two numbers — total attempts against
+busiest source — and neither of them is a number the control is watching.
+
+This is the rung where the escalation ladder earns its keep. A naive pitch stops
+after tier 1 and claims carding is solved; the prospect's own security team will
+know better, and the objection is unanswerable once it has been invited.
 
 ## Rung 2 — Form Protection
 
@@ -71,8 +89,13 @@ tuning. The ones carrying this rung:
 Composite risk-score thresholds are set on the Risk Scores page; modules can
 block at device level or IP level.
 
-- **Stops:** `t1_blast.py`, `t2_slowroll.py`
+- **Stops:** `t1_blast.py`, `t2_slowroll.py`, `t3_swarm.py`
 - **Does not stop:** `t4_browser.py`
+
+Tier 3 ends here too, and saying so is the point. The fingerprint is wrong from
+one address or from fifty, so this is the first rung that is not counting
+anything the attacker can simply spread out. Distribution beats the controls
+that count; it does nothing against the controls that look.
 
 ## Rung 4 — Advanced Bot Protection against a real browser
 
