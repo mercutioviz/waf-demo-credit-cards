@@ -62,6 +62,9 @@ services:
       INSTANCE_NAME: insecure
       LAB_SECRET:    ${LAB_SECRET}
       LIVE_RATE:     ${LIVE_RATE:-2}
+      # Caddy only. The secure instance has WaaS in front of Caddy, so it counts
+      # one hop further; see app/README.md.
+      CLIENT_IP_TRUSTED_HOPS: "1"
     networks:
       - proxy
 
@@ -74,5 +77,7 @@ services:
       INSTANCE_NAME: secure
       LAB_SECRET:    ${LAB_SECRET}
       LIVE_RATE:     ${LIVE_RATE:-2}
+      # WaaS appends the client it saw, then Caddy appends WaaS. Two hops.
+      CLIENT_IP_TRUSTED_HOPS: "2"
     networks:
       - proxy

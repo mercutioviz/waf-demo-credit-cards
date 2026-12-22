@@ -53,7 +53,9 @@ class Telemetry:
             self._by_code = {}
             self._recent = deque(maxlen=RECENT_LIMIT)
             self._live_cards = []
-            self._client_ips = set()
+            # Counted rather than a set: the distributed tier's whole argument is
+            # the gap between the total and the busiest single source.
+            self._by_ip = {}
             self._bins = set()
             self._sessions = set()
             self._timestamps = deque()
@@ -86,7 +88,7 @@ class Telemetry:
                 self._declined += 1
             self._by_code[code] = self._by_code.get(code, 0) + 1
             self._recent.appendleft(entry)
-            self._client_ips.add(client_ip)
+            self._by_ip[client_ip] = self._by_ip.get(client_ip, 0) + 1
             self._bins.add(pan[:6])
             if session_id:
                 self._sessions.add(session_id)
@@ -108,7 +110,8 @@ class Telemetry:
             "approved": self._approved,
             "declined": self._declined,
             "rate": round(len(self._timestamps) / window, 1),
-            "unique_ips": len(self._client_ips),
+            "unique_ips": len(self._by_ip),
+            "busiest_ip": max(self._by_ip.values(), default=0),
             "unique_bins": len(self._bins),
             "unique_sessions": len(self._sessions),
             "by_code": dict(self._by_code),

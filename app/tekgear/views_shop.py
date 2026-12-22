@@ -1,3 +1,4 @@
+import ipaddress
 import uuid
 
 from flask import (Blueprint, abort, current_app, render_template, request,
@@ -8,15 +9,43 @@ from .issuer import MESSAGES, digits_only, mask_pan
 bp = Blueprint("shop", __name__)
 
 
-def client_ip():
-    """Leftmost X-Forwarded-For entry when present, else the peer address.
+def _valid_ip(value):
+    try:
+        ipaddress.ip_address(value)
+    except ValueError:
+        return False
+    return True
 
-    Display only. XFF is attacker-controllable, and whether to trust it is
-    precisely the question the WAF in front of this app exists to answer.
+
+def client_ip():
+    """The peer that connected to the outermost trusted proxy.
+
+    Every proxy in the chain appends the address it saw, so the real client sits
+    CLIENT_IP_TRUSTED_HOPS entries from the RIGHT of X-Forwarded-For. Anything a
+    client injects itself arrives to the left of that and cannot shift a
+    right-anchored index, which is what makes the count honest.
+
+    It has to be honest now. The distributed tier puts "distinct sources" and
+    "busiest source" on screen as the argument that per-IP rate limiting never
+    saw the attack coming, and a number a prospect can spoof from curl is worse
+    than no number at all.
+
+    CLIENT_IP_TRUSTED_HOPS=0 restores the old leftmost read, which trusts the
+    header completely. That remains available because header trust is itself a
+    thing a WAF is asked to settle, but it is no longer the default.
     """
-    forwarded = request.headers.get("X-Forwarded-For", "")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
+    hops = current_app.config["CLIENT_IP_TRUSTED_HOPS"]
+    forwarded = [part.strip() for part in
+                 request.headers.get("X-Forwarded-For", "").split(",") if part.strip()]
+
+    if hops <= 0:
+        return forwarded[0] if forwarded else (request.remote_addr or "unknown")
+
+    if len(forwarded) >= hops and _valid_ip(forwarded[-hops]):
+        return forwarded[-hops]
+
+    # Fewer hops than configured means the request did not arrive the expected
+    # way -- a direct hit on the container, or a proxy that strips the header.
     return request.remote_addr or "unknown"
 
 

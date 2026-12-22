@@ -30,6 +30,7 @@ function renderStats(stats) {
     el("declined").textContent = stats.declined.toLocaleString();
     el("rate").textContent = stats.rate.toLocaleString();
     el("ips").textContent = stats.unique_ips.toLocaleString();
+    el("busiest").textContent = stats.busiest_ip.toLocaleString();
     el("bins").textContent = stats.unique_bins.toLocaleString();
     el("elapsed").textContent = `${Math.round(stats.elapsed)}s elapsed`;
     el("sessions").textContent =

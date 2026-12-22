@@ -22,6 +22,7 @@ def create_app():
         app.config["PRODUCTS"] = json.load(handle)
 
     app.config["INSTANCE_NAME"] = config.INSTANCE_NAME
+    app.config["CLIENT_IP_TRUSTED_HOPS"] = config.CLIENT_IP_TRUSTED_HOPS
     app.config["ISSUER"] = Issuer(config.LAB_SECRET, config.LIVE_RATE)
     app.config["TELEMETRY"] = Telemetry()
 
