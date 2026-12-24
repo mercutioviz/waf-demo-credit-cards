@@ -3,9 +3,12 @@
 Terraform for a short-lived fleet of spot instances across AWS, Azure and GCP,
 each running one shard of `attack/t3_swarm.py`.
 
-**The harness is not built yet.** This file currently carries the prerequisites,
-because two of the three clouds gate spot capacity behind quota requests with
-multi-day lead times. File those first; the Terraform is useless without them.
+**The harness is not built yet.** This file carries the prerequisites, which
+were written on the assumption that spot quota requests would be the long pole.
+They are not: **AWS and Azure are both verified clear with no request needed**,
+and only GCP remains unchecked. Every quota figure below was read from the live
+API rather than taken from a published default, because the defaults turned out
+to be wrong in both directions.
 
 ## The shape
 
@@ -53,40 +56,49 @@ resources. Auto-assigned addresses do not count against the EIP quota;
 Elastic IPs would cap us at five nodes per region for no benefit, since nothing
 here needs a stable address.
 
-### Azure — the long pole, file this today
+### Azure — nothing to do either
 
-`az` is installed on this host but **not logged in**, so this one is unverified.
-Azure is the cloud most likely to block the build: **Total Regional Spot vCPUs
-defaults to zero in many subscriptions**, and it is a separate quota from the
-ordinary regional vCPU limit. Two vCPUs per region is a trivial ask, but a
-zero-to-anything request is still a support ticket.
+Verified against subscription `SEs - Public Cloud ( M Collins New)` on
+2026-12-24. This was expected to be the blocker and is not: **350 low-priority
+vCPUs in every target region, none in use**, against the 2 per region the plan
+needs. `Standard_B1s` is available in all four.
 
-Log in, then read the real numbers:
+| Quota | Needed per region | Limit | Used |
+|---|---|---|---|
+| Total Regional Low-priority vCPUs | 2 | 350 | 0 |
+| Total Regional vCPUs | 2 | 350 | 0-8 |
+| Standard BS Family vCPUs | 2 | 350 | 0-2 |
+| Public IPv4 Addresses - Standard | 2 | 1000 | 0-3 |
+
+Two names in that table are worth copying exactly, because searching for the
+obvious wording finds nothing:
+
+- The spot quota is **"Total Regional Low-priority vCPUs"**. The portal says
+  "Spot"; the usage API does not, and a filter on `Spot` silently returns an
+  empty list rather than an error — which reads exactly like a permissions
+  failure when it is nothing of the kind.
+- It is **"Public IPv4 Addresses - Standard"**, with the `v4`.
+
+To re-check later:
 
 ```bash
-az login     # interactive
+set -a; . ~/.config/waf-demo-swarm/credentials.env; set +a
+az login --service-principal --username "$ARM_CLIENT_ID" \
+    --password "$ARM_CLIENT_SECRET" --tenant "$ARM_TENANT_ID" --output none
 
 for r in eastus westeurope southeastasia brazilsouth; do
     echo "== $r"
-    az vm list-usage --location "$r" -o table \
-        | grep -iE "Spot|Total Regional vCPUs"
-    az network list-usages --location "$r" -o table \
-        | grep -i "Public IP Addresses - Standard"
+    az vm list-usage --location "$r" -o table | grep -iE "Low-priority|Total Regional vCPUs"
+    az network list-usages --location "$r" -o table | grep -i "Public IPv4 Addresses - Standard"
 done
 ```
 
-Three limits matter, and all three are per region per subscription:
-
-| Quota | Needed | Usual default |
-|---|---|---|
-| Total Regional Spot vCPUs | 2 | often **0** |
-| Total Regional vCPUs | 2 | 10-20 |
-| Public IP Addresses - Standard | 2 | 10-ish |
-
-Raise anything short of the "needed" column through **Subscriptions → Usage +
-quotas → Request increase**, or open a support ticket for the spot quota if the
-self-service path refuses. Ask for more headroom than the plan needs — 8 spot
-vCPUs per region costs nothing and saves a second ticket when the fleet grows.
+**The principal is Owner scoped to one resource group**, `rgWAF-Lab`, and that
+turns out to be enough to read subscription-level usage — contrary to what this
+file previously assumed. Role assignment listing shows only the resource-group
+grant, so do not rely on an explanation of why the read works; rely on the fact
+that it was tested and does. Terraform still builds into that group rather than
+creating one.
 
 ### GCP — check, probably fine
 
