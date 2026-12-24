@@ -65,6 +65,7 @@ locals {
         seed              = var.seed
         rate              = var.rate
         cards_per_session = var.cards_per_session
+        insecure_flag     = var.tls_insecure ? " \\\n        --insecure" : ""
         ttl_minutes       = var.ttl_minutes
         shard             = local.shard_of[node.key]
         shards            = local.shards

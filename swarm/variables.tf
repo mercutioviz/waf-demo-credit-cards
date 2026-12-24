@@ -120,3 +120,14 @@ variable "gcp_machine_type" {
   type    = string
   default = "e2-micro"
 }
+
+variable "tls_insecure" {
+  description = <<-DESC
+    Pass --insecure to the nodes, for a lab running TLS_MODE=internal where
+    Caddy issues from its own local CA. Unnecessary for a real certificate,
+    and the failure without it is all-or-nothing: every node fails TLS and the
+    fleet reports error:conn across the board.
+  DESC
+  type        = bool
+  default     = false
+}

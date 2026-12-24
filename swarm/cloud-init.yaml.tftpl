@@ -28,7 +28,7 @@ write_files:
         --shards ${shards} \
         --seed ${seed} \
         --rate ${rate} \
-        --cards-per-session ${cards_per_session}
+        --cards-per-session ${cards_per_session}${insecure_flag}
 
 runcmd:
   # Scheduled first, and deliberately so: shutdown returns immediately after

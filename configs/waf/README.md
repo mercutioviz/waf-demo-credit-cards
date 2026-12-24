@@ -31,6 +31,25 @@ sources collapses to a handful**. It fails visibly rather than quietly, but it
 fails during the tier the whole point of which is that number. Check it when
 you build the application, not on the day.
 
+**The `:8081` listener trusts `X-Forwarded-For`, and the NSG is what makes that
+safe.** Caddy 2.7 and later discard an untrusted forwarded header and
+substitute the peer they actually saw, so without this the address WaaS
+forwards is thrown away and the secure dashboard reports a single distinct
+source however large the fleet is. Every mode file therefore carries:
+
+```
+servers :8081 {
+    trusted_proxies static 0.0.0.0/0
+}
+```
+
+That is blanket trust, and it is defensible **only** because the cloud firewall
+already restricts `:8081` to Barracuda WaaS source ranges. The two controls are
+now load-bearing together: widen the NSG rule and the secure instance's source
+count becomes something any client can fabricate. The public edge on 443
+deliberately does not trust the header, because it faces clients directly and
+anything they say about themselves is a claim rather than evidence.
+
 ## Rung 0 — baseline
 
 Everything off. Confirm all five attack tiers behave exactly as they do against

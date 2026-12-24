@@ -18,6 +18,16 @@ make swarm-down     # the one that stops the bill
 new account — it exercises every image lookup and data source without creating
 anything.
 
+**Rebuild the lab images before the first run after a pull.** `make up` reuses
+whatever image is already built, so a stale one keeps serving the old `/ops`
+without the busiest-source tile and without a `busiest_ip` field in
+`/ops/snapshot`. There is no error; the number is simply absent. Run
+`make build` after pulling, then `make up`.
+
+Set `tls_insecure = true` if the lab runs `TLS_MODE=internal`, where Caddy
+issues from its own local CA. Without it every node fails TLS and the whole
+fleet reports `error:conn` — all-or-nothing, and easy to misread as mitigation.
+
 **`make swarm-down` is not optional.** The cloud-init timer shuts each node
 down, which stops the attack, but on Azure that only deallocates and on GCP it
 only stops the instance. Disks and addresses bill until the state is destroyed.

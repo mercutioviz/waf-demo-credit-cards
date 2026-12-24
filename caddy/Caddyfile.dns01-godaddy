@@ -11,6 +11,20 @@
 # use http01 instead rather than fighting it.
 {
 	email {$ACME_EMAIL}
+
+	# WaaS forwards the real client address in X-Forwarded-For, but Caddy 2.7+
+	# discards an untrusted one and substitutes the peer it actually saw. Left
+	# alone, every attempt on the secure instance resolves to the Caddy
+	# container and /ops reports one distinct source no matter how large the
+	# fleet is -- which breaks the one number tier 3 exists to show.
+	#
+	# This trusts the header ONLY on :8081, and is safe ONLY because the cloud
+	# firewall restricts that port to Barracuda WaaS source ranges. The public
+	# edge below is deliberately left untrusting: it faces clients directly, so
+	# anything they send about themselves is a claim, not evidence.
+	servers :8081 {
+		trusted_proxies static 0.0.0.0/0
+	}
 }
 
 (godaddy_tls) {
