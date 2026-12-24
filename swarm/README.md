@@ -4,11 +4,16 @@ Terraform for a short-lived fleet of spot instances across AWS, Azure and GCP,
 each running one shard of `attack/t3_swarm.py`.
 
 **The harness is not built yet.** This file carries the prerequisites, which
-were written on the assumption that spot quota requests would be the long pole.
-They are not: **AWS and Azure are both verified clear with no request needed**,
-and only GCP remains unchecked. Every quota figure below was read from the live
-API rather than taken from a published default, because the defaults turned out
-to be wrong in both directions.
+were written on the assumption that spot quota requests would be the long pole
+and would need filing days ahead. They are not: **all three clouds are verified
+clear, and no quota request is needed anywhere.**
+
+Every figure below was read from the live API rather than taken from a
+published default, which is the only reason that is known. The defaults were
+wrong in both directions — AWS far above the documented starting point, Azure's
+spot quota filed under a name the portal does not use — and trusting them would
+have meant either a pointless support ticket or a fleet that silently came up
+short on the day.
 
 ## The shape
 
@@ -100,48 +105,68 @@ grant, so do not rely on an explanation of why the read works; rely on the fact
 that it was tested and does. Terraform still builds into that group rather than
 creating one.
 
-### GCP — check, probably fine
+### GCP — nothing to do
 
-`gcloud` is **not installed** on this host, so this is unverified too. Spot VMs
-draw on the preemptible quota, which is usually generous enough already.
+Verified against project `plucky-plexus-405117` on 2026-12-24. Clear by a wide
+margin in all four regions, with nothing in use:
+
+| Quota | Needed per region | Limit | Used |
+|---|---|---|---|
+| `PREEMPTIBLE_CPUS` | 4 | 10000 | 0 |
+| `CPUS` | 4 | 3000-5000 | 0 |
+| `IN_USE_ADDRESSES` | 2 | 2300 | 0 |
+
+Spot VMs draw on `PREEMPTIBLE_CPUS` rather than a separate spot metric.
+`e2-micro` is available in every zone of all four regions:
+
+| Region | Zones |
+|---|---|
+| `us-central1` | `a`, `b`, `c`, `f` |
+| `europe-west2` | `a`, `b`, `c` |
+| `asia-northeast1` | `a`, `b`, `c` |
+| `australia-southeast1` | `a`, `b`, `c` |
+
+Spreading the two nodes per region across different zones costs nothing and
+removes a single zone's capacity as a reason for the fleet to come up short.
+
+To re-check later:
 
 ```bash
-# install the SDK first, or use the Cloud console
-gcloud auth login
-gcloud config set project <PROJECT_ID>
-gcloud services enable compute.googleapis.com
+set -a; . ~/.config/waf-demo-swarm/credentials.env; set +a
+gcloud auth activate-service-account --key-file="$GOOGLE_APPLICATION_CREDENTIALS"
 
 for r in us-central1 europe-west2 asia-northeast1 australia-southeast1; do
-    echo "== $r"
-    gcloud compute regions describe "$r" \
-        --format="value(quotas.metric,quotas.limit,quotas.usage)" \
-        | tr ';' '\n' | grep -E "PREEMPTIBLE_CPUS|IN_USE_ADDRESSES"
+    gcloud compute regions describe "$r" --format=json | python3 -c "
+import json,sys
+d=json.load(sys.stdin)
+print(d['name'])
+for q in d['quotas']:
+    if q['metric'] in {'CPUS','PREEMPTIBLE_CPUS','IN_USE_ADDRESSES'}:
+        print('  %-18s %g/%g' % (q['metric'], q['usage'], q['limit']))
+"
 done
 ```
 
-| Quota | Needed | Usual default |
-|---|---|---|
-| `PREEMPTIBLE_CPUS` | 4 | comfortable |
-| `IN_USE_ADDRESSES` | 2 | 8 |
-
-Billing must be enabled on the project, and the Compute Engine API switched on —
-that API enablement is itself slow the first time, so do it alongside the quota
-checks rather than discovering it during `terraform apply`.
+Note that `--format="table(quotas.metric,...)"` silently prints nothing here;
+parsing the JSON is the reliable route. Billing must be enabled and the Compute
+Engine API switched on — both already true for this project.
 
 ## Everything else to have ready
 
-- **Terraform >= 1.5.** Not installed on this host.
+- **Terraform and the cloud CLIs.** Installed on this host: Terraform 1.17.3,
+  Google Cloud SDK 596.0.2, `aws` 2.9.19, `az` 2.94.1. The `aws`, `azurerm` and
+  `google` providers all resolve and verify from the registry.
 - **Credentials for all three clouds**, as non-interactive principals rather
   than user logins. Copy `credentials.env.example` to
   `~/.config/waf-demo-swarm/credentials.env`, fill it in, `chmod 600`, and
-  source it. AWS is already authenticated from `~/.aws/credentials`; Azure
-  needs a service principal and GCP a service account key.
+  source it. All three are in place: AWS from `~/.aws/credentials`, Azure as a
+  service principal, GCP as a service account key.
 
-  Start both read-only — `Reader` on the Azure subscription and
-  `roles/compute.viewer` on the GCP project are enough for every quota check
-  above. Widen to `Contributor` on one pre-created resource group and
-  `roles/compute.admin` only when there is Terraform to apply. There is no
-  reason to hold write credentials before anything can write.
+  GCP currently holds `roles/compute.viewer`, which covers every quota check
+  above but **cannot create anything**. It needs `roles/compute.admin` before
+  the first `terraform apply`. Azure already holds Owner on `rgWAF-Lab`, so it
+  needs no change. Nodes get no attached GCP service account, so
+  `roles/iam.serviceAccountUser` is not required.
 - **`LAB_SECRET` reachable by Terraform**, exported as `TF_VAR_lab_secret` from
   the repository's `.env`. It is a lab secret for a fake issuer, but it will
   land in instance metadata and in Terraform state, so **state stays local and
