@@ -16,3 +16,16 @@ __pycache__/
 *.py[cod]
 .venv/
 venv/
+
+# Terraform (swarm/). State holds LAB_SECRET in cleartext and this repo is
+# public, so state and tfvars never leave the host. The provider lock file is
+# deliberately NOT ignored -- it pins versions and belongs in the repo.
+swarm/.terraform/
+swarm/*.tfstate
+swarm/*.tfstate.*
+swarm/*.tfvars
+swarm/*.tfvars.json
+!swarm/*.tfvars.example
+swarm/credentials.env
+crash.log
+crash.*.log

@@ -119,9 +119,17 @@ checks rather than discovering it during `terraform apply`.
 ## Everything else to have ready
 
 - **Terraform >= 1.5.** Not installed on this host.
-- **Credentials for all three clouds.** AWS is authenticated here already
-  (`collinscli`); Azure needs `az login`; GCP needs
-  `gcloud auth application-default login`.
+- **Credentials for all three clouds**, as non-interactive principals rather
+  than user logins. Copy `credentials.env.example` to
+  `~/.config/waf-demo-swarm/credentials.env`, fill it in, `chmod 600`, and
+  source it. AWS is already authenticated from `~/.aws/credentials`; Azure
+  needs a service principal and GCP a service account key.
+
+  Start both read-only — `Reader` on the Azure subscription and
+  `roles/compute.viewer` on the GCP project are enough for every quota check
+  above. Widen to `Contributor` on one pre-created resource group and
+  `roles/compute.admin` only when there is Terraform to apply. There is no
+  reason to hold write credentials before anything can write.
 - **`LAB_SECRET` reachable by Terraform**, exported as `TF_VAR_lab_secret` from
   the repository's `.env`. It is a lab secret for a fake issuer, but it will
   land in instance metadata and in Terraform state, so **state stays local and
