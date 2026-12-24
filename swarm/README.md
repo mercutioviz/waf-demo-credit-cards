@@ -3,10 +3,31 @@
 Terraform for a short-lived fleet of spot instances across AWS, Azure and GCP,
 each running one shard of `attack/t3_swarm.py`.
 
-**The harness is not built yet.** This file carries the prerequisites, which
-were written on the assumption that spot quota requests would be the long pole
-and would need filing days ahead. They are not: **all three clouds are verified
-clear, and no quota request is needed anywhere.**
+## Running it
+
+```bash
+set -a; . ~/.config/waf-demo-swarm/credentials.env; set +a
+
+make swarm-plan     # read-only; shows the 86 resources and the shard split
+make swarm-up       # build the fleet
+make swarm-ips      # every node's address and shard, sorted by shard
+make swarm-down     # the one that stops the bill
+```
+
+`terraform plan` is genuinely read-only, so it is the right first move on any
+new account — it exercises every image lookup and data source without creating
+anything.
+
+**`make swarm-down` is not optional.** The cloud-init timer shuts each node
+down, which stops the attack, but on Azure that only deallocates and on GCP it
+only stops the instance. Disks and addresses bill until the state is destroyed.
+`swarm-up` prints the reminder as its last line for that reason.
+
+## Prerequisites
+
+The section below was written on the assumption that spot quota requests would
+be the long pole and would need filing days ahead. They are not: **all three
+clouds are verified clear, and no quota request is needed anywhere.**
 
 Every figure below was read from the live API rather than taken from a
 published default, which is the only reason that is known. The defaults were
@@ -14,6 +35,28 @@ wrong in both directions — AWS far above the documented starting point, Azure'
 spot quota filed under a name the portal does not use — and trusting them would
 have meant either a pointless support ticket or a fleet that silently came up
 short on the day.
+
+## What it builds
+
+86 resources: 24 nodes, plus the network each cloud needs to reach them.
+
+**Every cloud brings its own network, and none of them borrow a default.** The
+first version used the AWS default VPC and failed on `eu-west-2`, which has
+none — plenty of organisations delete them by policy, and AWS no longer creates
+them everywhere. GCP's default network is worse than absent: it carries
+permissive allow rules including `default-allow-ssh`, which would apply to
+these nodes. So each cloud gets a purpose-built network with **no inbound rules
+at all**. Nothing reaches these hosts, including us; debugging goes through
+serial console output.
+
+Azure insists on an admin credential even for a VM nothing will connect to, so
+one throwaway SSH key is generated per apply and its private half is never
+written anywhere.
+
+**Shard assignment is positional and therefore stable.** Node keys come from the
+region lists in a fixed order, so re-planning with the same inputs gives the
+same node the same shard. Verified against a real plan: shards 0-23, each
+exactly once, eight per cloud.
 
 ## The shape
 

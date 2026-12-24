@@ -1,0 +1,41 @@
+#cloud-config
+# One shard of tier 3. Identical on all three clouds, which is the reason every
+# node runs Ubuntu rather than each cloud's own default image.
+
+package_update: true
+packages:
+  - git
+  - python3-requests
+  - python3-socks
+
+write_files:
+  - path: /opt/swarm-run.sh
+    permissions: '0755'
+    content: |
+      #!/bin/bash
+      # LAB_SECRET reaches this file through instance metadata, which anything
+      # on the node can read. It is the seed for a fake issuer in a throwaway
+      # lab, not a credential -- but it is the reason the fleet is short-lived
+      # and the secret gets rotated after demo season.
+      set -uo pipefail
+      export LAB_SECRET='${lab_secret}'
+      export LAB_DOMAINS='${lab_domains}'
+      cd /opt/lab/attack
+      exec python3 t3_swarm.py \
+        --target '${target}' \
+        --count ${card_count} \
+        --shard ${shard} \
+        --shards ${shards} \
+        --seed ${seed} \
+        --rate ${rate} \
+        --cards-per-session ${cards_per_session}
+
+runcmd:
+  # Scheduled first, and deliberately so: shutdown returns immediately after
+  # arming the timer, so a node that then fails to clone or install still dies
+  # on schedule instead of idling until someone notices the bill.
+  - shutdown -h +${ttl_minutes}
+  - git clone --depth 1 ${repo_url} /opt/lab
+  - /opt/swarm-run.sh >> /var/log/swarm.log 2>&1
+
+final_message: "swarm shard ${shard}/${shards} ready after $UPTIME seconds"

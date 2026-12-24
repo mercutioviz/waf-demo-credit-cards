@@ -1,0 +1,19 @@
+# Optional. Everything here has a default in variables.tf, and the two values
+# with no default -- target and lab_secret -- belong in credentials.env as
+# TF_VAR_target and TF_VAR_lab_secret rather than in a file inside the repo.
+#
+# Copy to terraform.tfvars only to override a default. That filename is
+# gitignored; this one is not.
+
+# card_count        = 480   # whole dump; each node tests card_count / 24
+# rate              = 0.2   # PER NODE. 24 nodes at 0.2 is 4.8/s aggregate.
+# cards_per_session = 5
+# seed              = 11    # every node must share it or the slices overlap
+# ttl_minutes       = 90
+# nodes_per_region  = 2
+
+# Twelve regions, five continents. aws_regions must hold exactly four: see the
+# provider note in versions.tf.
+# aws_regions   = ["us-east-1", "eu-west-2", "ap-southeast-1", "sa-east-1"]
+# azure_regions = ["eastus", "westeurope", "southeastasia", "brazilsouth"]
+# gcp_regions   = ["us-central1", "europe-west2", "asia-northeast1", "australia-southeast1"]

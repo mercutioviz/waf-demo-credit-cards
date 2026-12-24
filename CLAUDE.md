@@ -166,6 +166,11 @@ waf-demo-credit-cards/
 │   ├── t3_swarm.py             # distributed; deterministic shards, no C2
 │   ├── t4_browser.py           # Playwright headless
 │   └── t5_crack.py             # OAT-010 card cracking
+├── swarm/                      # Terraform for the tier 3 fleet
+│   ├── versions.tf             # AWS needs a provider per region; Azure/GCP do not
+│   ├── main.tf                 # node list and positional shard assignment
+│   ├── cloud-init.yaml.tftpl   # identical on all three clouds, hence Ubuntu
+│   └── modules/aws-node/       # only AWS needs a module, to pass an aliased provider
 ├── configs/waf/                # WaaS policy notes, one section per rung
 └── docs/demo-script.md         # the SA playbook
 ```
